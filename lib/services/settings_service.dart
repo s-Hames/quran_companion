@@ -7,6 +7,8 @@ class SettingsService {
   static const String _keyThemeMode = 'app_theme_mode';
   static const String _keyTextScaleFactor = 'explanation_text_scale';
   static const String _keyCustomApiKey = 'custom_gemini_api_key';
+  static const String _keyGeminiModel = 'selected_gemini_model';
+  static const String defaultGeminiModel = 'gemini-2.5-flash';
   static const String _keyRetainImages = 'retain_reading_images';
   static const String _keyLastUserId = 'last_synced_user_id';
 
@@ -103,6 +105,25 @@ class SettingsService {
 
   Future<void> clearCustomApiKey() async {
     await _prefs.remove(_keyCustomApiKey);
+  }
+
+  // Selected Gemini Model
+  String? getSavedGeminiModel() {
+    final saved = _prefs.getString(_keyGeminiModel)?.trim();
+    return (saved != null && saved.isNotEmpty) ? saved : null;
+  }
+
+  String getGeminiModel() {
+    return getSavedGeminiModel() ?? defaultGeminiModel;
+  }
+
+  Future<void> setGeminiModel(String modelId) async {
+    final trimmed = modelId.trim();
+    if (trimmed.isEmpty) {
+      await _prefs.remove(_keyGeminiModel);
+    } else {
+      await _prefs.setString(_keyGeminiModel, trimmed);
+    }
   }
 
   // Image retention setting

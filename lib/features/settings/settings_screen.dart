@@ -5,6 +5,7 @@ import '../../core/constants/app_colors.dart';
 import '../../data/models/profile.dart';
 import '../../providers/app_providers.dart';
 import '../../services/appwrite_service.dart';
+import '../../services/gemini_service.dart';
 import '../../shared/widgets/responsive_layout.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -179,10 +180,384 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     }
                     if (ctx.mounted) Navigator.pop(ctx);
                     setState(() {});
+                    if (key.isNotEmpty && mounted) {
+                      // Fetch live models for the newly saved key
+                      ref.read(geminiModelsProvider.notifier).fetchModels();
+                    }
                   },
                   child: const Text('Save Key'),
                 ),
               ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildActivePill(bool isDark) {
+    final color = isDark ? AppColors.darkPrimary : AppColors.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        'ACTIVE',
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.5,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHealthPill(ModelHealthResult? health) {
+    if (health == null || health.status == ModelAvailability.unknown) {
+      return const SizedBox.shrink();
+    }
+
+    Color color;
+    switch (health.status) {
+      case ModelAvailability.checking:
+        color = Colors.blueGrey;
+        break;
+      case ModelAvailability.available:
+        color = AppColors.success;
+        break;
+      case ModelAvailability.highDemand:
+      case ModelAvailability.rateLimited:
+        color = const Color(0xFFD46B08);
+        break;
+      case ModelAvailability.unavailable:
+        color = AppColors.error;
+        break;
+      case ModelAvailability.unknown:
+        return const SizedBox.shrink();
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (health.status == ModelAvailability.checking)
+            SizedBox(
+              width: 10,
+              height: 10,
+              child: CircularProgressIndicator(strokeWidth: 1.5, color: color),
+            )
+          else
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+          const SizedBox(width: 5),
+          Text(
+            health.label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showModelPickerSheet() async {
+    // Always fetch an up-to-date list of models from Gemini API when opened
+    ref.read(geminiModelsProvider.notifier).fetchModels();
+    final initialModel = ref.read(geminiModelProvider);
+    ref.read(modelHealthProvider.notifier).checkModel(initialModel);
+    String searchQuery = '';
+    bool isCheckingAll = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            return DraggableScrollableSheet(
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.92,
+              expand: false,
+              builder: (context, scrollController) {
+                return Consumer(
+                  builder: (context, ref, _) {
+                    final modelsAsync = ref.watch(geminiModelsProvider);
+                    final currentModel = ref.watch(geminiModelProvider);
+                    final healthMap = ref.watch(modelHealthProvider);
+                    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+                    return Column(
+                      children: [
+                        const SizedBox(height: 10),
+                        Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                          child: Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Select Gemini Model',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              if (modelsAsync.hasValue && (modelsAsync.value?.isNotEmpty ?? false))
+                                TextButton.icon(
+                                  icon: isCheckingAll
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        )
+                                      : const Icon(Icons.network_check_rounded, size: 16),
+                                  label: Text(isCheckingAll ? 'Checking...' : 'Check Status'),
+                                  onPressed: isCheckingAll
+                                      ? null
+                                      : () async {
+                                          final all = modelsAsync.value ?? [];
+                                          final list = (searchQuery.isEmpty
+                                                  ? all
+                                                  : all.where((m) =>
+                                                      m.id.toLowerCase().contains(searchQuery) ||
+                                                      m.displayName.toLowerCase().contains(searchQuery)))
+                                              .take(8)
+                                              .map((m) => m.id)
+                                              .toList();
+                                          setSheetState(() => isCheckingAll = true);
+                                          await ref.read(modelHealthProvider.notifier).checkModels(list);
+                                          if (sheetCtx.mounted) {
+                                            setSheetState(() => isCheckingAll = false);
+                                          }
+                                        },
+                                ),
+                              IconButton(
+                                tooltip: 'Refresh models',
+                                icon: const Icon(Icons.refresh_rounded),
+                                onPressed: modelsAsync.isLoading
+                                    ? null
+                                    : () => ref.read(geminiModelsProvider.notifier).fetchModels(),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () => Navigator.pop(sheetCtx),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                          child: TextField(
+                            decoration: InputDecoration(
+                              hintText: 'Search models (e.g. flash, pro)...',
+                              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                              isDense: true,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onChanged: (val) {
+                              setSheetState(() => searchQuery = val.trim().toLowerCase());
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Expanded(
+                          child: modelsAsync.when(
+                            loading: () => const Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircularProgressIndicator(),
+                                  SizedBox(height: 12),
+                                  Text('Fetching latest Gemini models...'),
+                                ],
+                              ),
+                            ),
+                            error: (err, _) => Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.error_outline_rounded, size: 40, color: AppColors.error),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Could not fetch models:\n${err.toString().replaceAll('Exception:', '').trim()}',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    ElevatedButton.icon(
+                                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                                      label: const Text('Retry'),
+                                      onPressed: () => ref.read(geminiModelsProvider.notifier).fetchModels(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            data: (models) {
+                              final filtered = searchQuery.isEmpty
+                                  ? models
+                                  : models.where((m) {
+                                      return m.id.toLowerCase().contains(searchQuery) ||
+                                          m.displayName.toLowerCase().contains(searchQuery);
+                                    }).toList();
+
+                              if (filtered.isEmpty) {
+                                return Center(
+                                  child: Text(
+                                    models.isEmpty
+                                        ? 'No compatible Gemini models found for this API key.'
+                                        : 'No models match "$searchQuery".',
+                                    style: TextStyle(color: AppColors.textSecondaryOf(context)),
+                                  ),
+                                );
+                              }
+
+                              return ListView.separated(
+                                controller: scrollController,
+                                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                                itemBuilder: (context, index) {
+                                  final m = filtered[index];
+                                  final isSelected = m.id == currentModel;
+                                  final health = healthMap[m.id];
+                                  return InkWell(
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: () async {
+                                      await ref.read(geminiModelProvider.notifier).setModel(m.id);
+                                      ref.read(modelHealthProvider.notifier).checkModel(m.id);
+                                      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                                      if (mounted) {
+                                        ScaffoldMessenger.of(this.context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Active model switched to ${m.displayName}'),
+                                            backgroundColor: AppColors.success,
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? (isDark ? AppColors.darkPrimary : AppColors.primary)
+                                              : Theme.of(context).dividerColor.withValues(alpha: 0.3),
+                                          width: isSelected ? 1.5 : 1,
+                                        ),
+                                        color: isSelected
+                                            ? (isDark ? AppColors.darkPrimaryContainer : AppColors.primaryContainer)
+                                                .withValues(alpha: 0.35)
+                                            : null,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Wrap(
+                                                  spacing: 6,
+                                                  runSpacing: 4,
+                                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                                  children: [
+                                                    Text(
+                                                      m.displayName,
+                                                      style: const TextStyle(
+                                                        fontWeight: FontWeight.bold,
+                                                        fontSize: 14,
+                                                      ),
+                                                    ),
+                                                    if (isSelected) _buildActivePill(isDark),
+                                                    _buildHealthPill(health),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  m.id,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontFamily: 'monospace',
+                                                    color: AppColors.textSecondaryOf(context),
+                                                  ),
+                                                ),
+                                                if (m.description.isNotEmpty) ...[
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    m.description,
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      color: AppColors.textSecondaryOf(context),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Test model availability',
+                                            icon: Icon(
+                                              Icons.network_check_rounded,
+                                              size: 20,
+                                              color: AppColors.textSecondaryOf(context),
+                                            ),
+                                            onPressed: health?.status == ModelAvailability.checking
+                                                ? null
+                                                : () => ref.read(modelHealthProvider.notifier).checkModel(m.id),
+                                          ),
+                                          if (isSelected)
+                                            Icon(
+                                              Icons.check_circle_rounded,
+                                              color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                );
+              },
             );
           },
         );
@@ -532,6 +907,71 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           onPressed: _showApiKeyDialog,
                         ),
                       ),
+                      if (isConfigured) ...[
+                        const SizedBox(height: 12),
+                        const Divider(height: 1),
+                        const SizedBox(height: 12),
+                        Consumer(
+                          builder: (context, ref, _) {
+                            final currentModel = ref.watch(geminiModelProvider);
+                            final health = ref.watch(modelHealthProvider)[currentModel];
+                            return Row(
+                              children: [
+                                Icon(
+                                  Icons.auto_awesome_rounded,
+                                  size: 20,
+                                  color: isDark ? AppColors.darkPrimary : AppColors.primaryDark,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            'Model',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.textSecondaryOf(context),
+                                            ),
+                                          ),
+                                          _buildActivePill(isDark),
+                                          _buildHealthPill(health),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        currentModel,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 14,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Check active model status',
+                                  icon: const Icon(Icons.network_check_rounded, size: 20),
+                                  onPressed: health?.status == ModelAvailability.checking
+                                      ? null
+                                      : () => ref.read(modelHealthProvider.notifier).checkModel(currentModel),
+                                ),
+                                OutlinedButton(
+                                  onPressed: _showModelPickerSheet,
+                                  child: const Text('Change'),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),

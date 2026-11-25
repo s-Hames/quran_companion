@@ -84,5 +84,72 @@ void main() {
       );
       expect(lessonAnswer.toLowerCase(), contains('lesson'));
     });
+
+    test('persists and retrieves selected Gemini model', () async {
+      expect(geminiService.selectedModel, equals(SettingsService.defaultGeminiModel));
+
+      await settingsService.setGeminiModel('gemini-2.5-pro');
+      expect(geminiService.selectedModel, equals('gemini-2.5-pro'));
+      expect(settingsService.getSavedGeminiModel(), equals('gemini-2.5-pro'));
+    });
+
+    test('parseModelsFromJson filters to generateContent Gemini models without hardcoding', () {
+      final sampleResponse = {
+        'models': [
+          {
+            'name': 'models/gemini-2.5-flash',
+            'displayName': 'Gemini 2.5 Flash',
+            'description': 'Fast multimodal model',
+            'supportedGenerationMethods': ['generateContent', 'countTokens'],
+          },
+          {
+            'name': 'models/gemini-2.5-pro',
+            'displayName': 'Gemini 2.5 Pro',
+            'description': 'Reasoning model',
+            'supportedGenerationMethods': ['generateContent'],
+          },
+          {
+            'name': 'models/text-embedding-004',
+            'displayName': 'Text Embedding 004',
+            'supportedGenerationMethods': ['embedContent'],
+          },
+          {
+            'name': 'models/gemini-2.5-flash-preview-tts',
+            'displayName': 'Gemini TTS',
+            'supportedGenerationMethods': ['generateContent'],
+          },
+          {
+            'name': 'models/imagen-3.0-generate-002',
+            'displayName': 'Imagen 3',
+            'supportedGenerationMethods': ['predict'],
+          },
+        ],
+      };
+
+      final parsed = GeminiService.parseModelsFromJson(sampleResponse);
+      expect(parsed.length, equals(2));
+      expect(parsed.map((m) => m.id), containsAll(['gemini-2.5-flash', 'gemini-2.5-pro']));
+      expect(parsed.first.displayName, equals('Gemini 2.5 Flash'));
+    });
+
+    test('classifyModelError detects high demand, rate limits, and unavailable models', () {
+      final highDemand = GeminiService.classifyModelError(
+        Exception('503 This model is currently experiencing high demand. Spikes in demand are usually temporary.'),
+      );
+      expect(highDemand.status, equals(ModelAvailability.highDemand));
+      expect(highDemand.label, equals('High Demand'));
+
+      final rateLimited = GeminiService.classifyModelError(
+        Exception('429 RESOURCE_EXHAUSTED: quota exceeded'),
+      );
+      expect(rateLimited.status, equals(ModelAvailability.rateLimited));
+      expect(rateLimited.label, equals('Rate Limited'));
+
+      final unavailable = GeminiService.classifyModelError(
+        Exception('404 models/foo is not found'),
+      );
+      expect(unavailable.status, equals(ModelAvailability.unavailable));
+      expect(unavailable.label, equals('Unavailable'));
+    });
   });
 }

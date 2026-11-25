@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import '../core/constants/quran_data.dart';
@@ -5,6 +8,64 @@ import '../data/models/passage_identification.dart';
 import '../data/models/quran_explanation.dart';
 import '../data/models/quran_surah.dart';
 import 'settings_service.dart';
+
+enum ModelAvailability {
+  unknown,
+  checking,
+  available,
+  highDemand,
+  rateLimited,
+  unavailable,
+}
+
+class ModelHealthResult {
+  final ModelAvailability status;
+  final String label;
+  final DateTime checkedAt;
+
+  const ModelHealthResult({
+    required this.status,
+    required this.label,
+    required this.checkedAt,
+  });
+
+  factory ModelHealthResult.checking() => ModelHealthResult(
+        status: ModelAvailability.checking,
+        label: 'Checking...',
+        checkedAt: DateTime.now(),
+      );
+}
+
+class GeminiModelInfo {
+  final String id;
+  final String displayName;
+  final String description;
+  final int? inputTokenLimit;
+  final int? outputTokenLimit;
+
+  const GeminiModelInfo({
+    required this.id,
+    required this.displayName,
+    required this.description,
+    this.inputTokenLimit,
+    this.outputTokenLimit,
+  });
+
+  factory GeminiModelInfo.fromJson(Map<String, dynamic> json) {
+    final rawName = (json['name'] as String? ?? '').trim();
+    final id = rawName.startsWith('models/')
+        ? rawName.substring('models/'.length)
+        : rawName;
+    final displayName = (json['displayName'] as String? ?? '').trim();
+    return GeminiModelInfo(
+      id: id,
+      displayName: displayName.isNotEmpty ? displayName : id,
+      description: (json['description'] as String? ?? '').trim(),
+      inputTokenLimit: json['inputTokenLimit'] as int?,
+      outputTokenLimit: json['outputTokenLimit'] as int?,
+    );
+  }
+}
 
 class GeminiService {
   final SettingsService _settingsService;
@@ -15,6 +76,91 @@ class GeminiService {
   bool get isConfigured => _settingsService.isApiKeyConfigured();
 
   String get _apiKey => _settingsService.getGeminiApiKey();
+
+  String get selectedModel => _settingsService.getGeminiModel();
+
+  /// Fetches the live, up-to-date list of Gemini models supporting generateContent.
+  Future<List<GeminiModelInfo>> fetchAvailableModels({String? apiKeyOverride}) async {
+    final key = (apiKeyOverride ?? _apiKey).trim();
+    if (key.isEmpty || key == 'your_gemini_api_key_here') {
+      throw Exception('Please enter a valid Gemini API key first.');
+    }
+
+    final client = HttpClient();
+    client.connectionTimeout = const Duration(seconds: 15);
+    final List<GeminiModelInfo> collected = [];
+    String? pageToken;
+
+    try {
+      do {
+        final queryParams = <String, String>{
+          'key': key,
+          'pageSize': '100',
+          if (pageToken != null && pageToken.isNotEmpty) 'pageToken': pageToken,
+        };
+        final uri = Uri.https(
+          'generativelanguage.googleapis.com',
+          '/v1beta/models',
+          queryParams,
+        );
+
+        final request = await client.getUrl(uri).timeout(const Duration(seconds: 15));
+        final response = await request.close().timeout(const Duration(seconds: 15));
+        final body = await response.transform(utf8.decoder).join();
+
+        if (response.statusCode != 200) {
+          String message = 'HTTP ${response.statusCode}';
+          try {
+            final errJson = jsonDecode(body) as Map<String, dynamic>;
+            final errObj = errJson['error'] as Map<String, dynamic>?;
+            if (errObj != null && errObj['message'] != null) {
+              message = errObj['message'].toString();
+            }
+          } catch (_) {}
+          throw Exception(message);
+        }
+
+        final decoded = jsonDecode(body) as Map<String, dynamic>;
+        collected.addAll(parseModelsFromJson(decoded));
+        pageToken = decoded['nextPageToken'] as String?;
+      } while (pageToken != null && pageToken.isNotEmpty);
+    } finally {
+      client.close(force: true);
+    }
+
+    collected.sort((a, b) => b.id.compareTo(a.id));
+    return collected;
+  }
+
+  /// Parses and filters raw `/v1beta/models` JSON into usable Gemini chat/vision models.
+  @visibleForTesting
+  static List<GeminiModelInfo> parseModelsFromJson(Map<String, dynamic> decoded) {
+    final rawList = decoded['models'] as List<dynamic>? ?? const [];
+    final List<GeminiModelInfo> result = [];
+
+    for (final item in rawList) {
+      if (item is! Map<String, dynamic>) continue;
+      final methods = (item['supportedGenerationMethods'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList();
+      if (!methods.contains('generateContent')) continue;
+
+      final info = GeminiModelInfo.fromJson(item);
+      final lowerId = info.id.toLowerCase();
+      if (!lowerId.contains('gemini')) continue;
+      if (lowerId.contains('embedding') ||
+          lowerId.contains('aqa') ||
+          lowerId.contains('-tts') ||
+          lowerId.contains('imagen') ||
+          lowerId.contains('veo')) {
+        continue;
+      }
+
+      result.add(info);
+    }
+
+    return result;
+  }
 
   /// Identifies the Quranic passage from an uploaded Mushaf page image
   Future<PassageIdentification> identifyPassageFromImage(
@@ -29,7 +175,7 @@ class GeminiService {
 
     try {
       final model = GenerativeModel(
-        model: 'gemini-3.5-flash-lite',
+        model: selectedModel,
         apiKey: _apiKey,
         generationConfig: GenerationConfig(
           responseMimeType: 'application/json',
@@ -107,7 +253,7 @@ Return strictly a valid JSON object following this exact schema:
 
     try {
       final model = GenerativeModel(
-        model: 'gemini-3.5-flash-lite',
+        model: selectedModel,
         apiKey: _apiKey,
         generationConfig: GenerationConfig(
           responseMimeType: 'application/json',
@@ -214,7 +360,7 @@ Return strictly a valid JSON object with this exact structure:
 
     try {
       final model = GenerativeModel(
-        model: 'gemini-3.5-flash-lite',
+        model: selectedModel,
         apiKey: _apiKey,
         generationConfig: GenerationConfig(
           temperature: 0.3,
@@ -272,7 +418,7 @@ Never fabricate hadiths, quotes, or rulings.
 
     try {
       final model = GenerativeModel(
-        model: 'gemini-3.5-flash-lite',
+        model: selectedModel,
         apiKey: _apiKey,
         generationConfig: GenerationConfig(
           temperature: 0.3,
@@ -301,13 +447,80 @@ $englishExplanation
     return 'اس سورت کی یہ مبارک آیات اللہ تعالیٰ کی بے پایاں رحمت، رہنمائی اور حکمت پر مبنی ہیں جو ہر مومن کو صبر، شکر اور استقامت کی ترغیب دیتی ہیں۔';
   }
 
+  /// Classifies a Gemini API error into a model availability status.
+  static ModelHealthResult classifyModelError(dynamic error) {
+    final str = error.toString().toLowerCase();
+    if (str.contains('high demand') ||
+        str.contains('overloaded') ||
+        str.contains('503') ||
+        str.contains('service unavailable')) {
+      return ModelHealthResult(
+        status: ModelAvailability.highDemand,
+        label: 'High Demand',
+        checkedAt: DateTime.now(),
+      );
+    }
+    if (str.contains('resource_exhausted') ||
+        str.contains('quota') ||
+        str.contains('429') ||
+        str.contains('rate limit')) {
+      return ModelHealthResult(
+        status: ModelAvailability.rateLimited,
+        label: 'Rate Limited',
+        checkedAt: DateTime.now(),
+      );
+    }
+    return ModelHealthResult(
+      status: ModelAvailability.unavailable,
+      label: 'Unavailable',
+      checkedAt: DateTime.now(),
+    );
+  }
+
+  /// Sends a minimal 1-token request to check if [modelId] is currently responsive.
+  Future<ModelHealthResult> checkModelHealth(String modelId) async {
+    if (!isConfigured) {
+      return ModelHealthResult(
+        status: ModelAvailability.unknown,
+        label: 'No API key',
+        checkedAt: DateTime.now(),
+      );
+    }
+
+    try {
+      final model = GenerativeModel(
+        model: modelId,
+        apiKey: _apiKey,
+        generationConfig: GenerationConfig(maxOutputTokens: 1),
+      );
+      await model
+          .generateContent([Content.text('OK')])
+          .timeout(const Duration(seconds: 10));
+      return ModelHealthResult(
+        status: ModelAvailability.available,
+        label: 'Active & Ready',
+        checkedAt: DateTime.now(),
+      );
+    } catch (e) {
+      debugPrint('Model health check failed for $modelId: $e');
+      return classifyModelError(e);
+    }
+  }
+
   String _formatErrorMessage(dynamic error) {
     final str = error.toString();
+    final lower = str.toLowerCase();
     if (str.contains('API_KEY_INVALID') || str.contains('API key not valid')) {
       return 'The configured Gemini API key is invalid. Please update it in Settings.';
     }
-    if (str.contains('RESOURCE_EXHAUSTED') || str.contains('quota')) {
-      return 'Gemini API quota exceeded or rate limit reached. Please wait a minute and retry.';
+    if (lower.contains('high demand') || lower.contains('overloaded') || lower.contains('503')) {
+      return 'The selected model ($selectedModel) is currently experiencing high demand. Please switch to another model in Settings.';
+    }
+    if (str.contains('RESOURCE_EXHAUSTED') || lower.contains('quota')) {
+      return 'Gemini API quota exceeded or rate limit reached for $selectedModel. Please wait a minute or switch models in Settings.';
+    }
+    if (lower.contains('not found') || lower.contains('is not supported for generatecontent')) {
+      return 'The selected model ($selectedModel) is unavailable or unsupported. Please select another model in Settings.';
     }
     if (str.contains('SocketException') || str.contains('Failed host lookup')) {
       return 'No internet connection. Please check your network and retry.';

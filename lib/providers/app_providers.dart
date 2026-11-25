@@ -153,6 +153,95 @@ final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((r
   return ThemeModeNotifier(settings);
 });
 
+class GeminiModelNotifier extends StateNotifier<String> {
+  final SettingsService _settings;
+
+  GeminiModelNotifier(this._settings) : super(_settings.getGeminiModel());
+
+  Future<void> setModel(String modelId) async {
+    state = modelId.trim();
+    await _settings.setGeminiModel(modelId);
+  }
+}
+
+final geminiModelProvider = StateNotifierProvider<GeminiModelNotifier, String>((ref) {
+  final settings = ref.watch(settingsServiceProvider);
+  return GeminiModelNotifier(settings);
+});
+
+class GeminiModelsNotifier extends StateNotifier<AsyncValue<List<GeminiModelInfo>>> {
+  final GeminiService _gemini;
+  final SettingsService _settings;
+  final GeminiModelNotifier _modelNotifier;
+
+  GeminiModelsNotifier(this._gemini, this._settings, this._modelNotifier)
+      : super(const AsyncValue.data([]));
+
+  Future<void> fetchModels({String? apiKeyOverride}) async {
+    state = const AsyncValue.loading();
+    try {
+      final models = await _gemini.fetchAvailableModels(apiKeyOverride: apiKeyOverride);
+      if (!mounted) return;
+      state = AsyncValue.data(models);
+
+      // If no model was explicitly saved or saved model isn't in live list, pick a valid one
+      if (models.isNotEmpty) {
+        final current = _settings.getSavedGeminiModel();
+        final existsInLive = current != null && models.any((m) => m.id == current);
+        if (!existsInLive) {
+          final preferred = models.firstWhere(
+            (m) => m.id.contains('flash') && !m.id.contains('thinking'),
+            orElse: () => models.first,
+          );
+          await _modelNotifier.setModel(preferred.id);
+        }
+      }
+    } catch (e, st) {
+      if (!mounted) return;
+      state = AsyncValue.error(e, st);
+    }
+  }
+}
+
+final geminiModelsProvider =
+    StateNotifierProvider<GeminiModelsNotifier, AsyncValue<List<GeminiModelInfo>>>((ref) {
+  final gemini = ref.watch(geminiServiceProvider);
+  final settings = ref.watch(settingsServiceProvider);
+  final modelNotifier = ref.read(geminiModelProvider.notifier);
+  return GeminiModelsNotifier(gemini, settings, modelNotifier);
+});
+
+class ModelHealthNotifier extends StateNotifier<Map<String, ModelHealthResult>> {
+  final GeminiService _gemini;
+
+  ModelHealthNotifier(this._gemini) : super(const {});
+
+  Future<ModelHealthResult> checkModel(String modelId) async {
+    state = {...state, modelId: ModelHealthResult.checking()};
+    final result = await _gemini.checkModelHealth(modelId);
+    if (!mounted) return result;
+    state = {...state, modelId: result};
+    return result;
+  }
+
+  Future<void> checkModels(List<String> modelIds) async {
+    for (final id in modelIds) {
+      if (!mounted) return;
+      await checkModel(id);
+    }
+  }
+
+  void clear() {
+    state = const {};
+  }
+}
+
+final modelHealthProvider =
+    StateNotifierProvider<ModelHealthNotifier, Map<String, ModelHealthResult>>((ref) {
+  final gemini = ref.watch(geminiServiceProvider);
+  return ModelHealthNotifier(gemini);
+});
+
 // --- Reading Journey & Stats Providers ---
 
 // Counter to trigger refreshes across sessions
