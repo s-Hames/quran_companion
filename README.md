@@ -1,160 +1,103 @@
 # Quran Companion (قرآن كومبانيون)
-> A serene, respectful Flutter study companion for personal Quran reading, understanding, and family reflection powered by Google Gemini.
+
+> A serene, offline-first Flutter study companion for personal Quran reading, reflection, and understanding—powered by **Google Gemini AI** and optional **Appwrite Cloud Sync**.
 
 ---
 
-## 🌟 Overview
+## ⚠️ AI & Privacy Notice
 
-**Quran Companion** is designed for everyday family use. When reading from a physical Mushaf, readers can photograph or upload a page to identify the passage using Gemini Vision AI, or select any of the 114 Surahs and verse ranges manually.
-
-The app generates a structured, multi-dimensional study guide distinguishing:
-1. **Direct Quranic Verses**: Rendered in clear Arabic script (Amiri font, RTL direction).
-2. **Translations**: Clearly labelled with source citations.
-3. **Simple Explanation**: Accessible, plain-English overview of core meanings and themes.
-4. **Historical Context**: Makki/Madani classification, context of revelation, and verified Sabab al-Nuzul.
-5. **Related Stories & Narratives**: Quranic and established historical accounts.
-6. **Lessons & Practical Reflections**: Bullet points for character, patience, gratitude, and moral choices.
-7. **Scholarly Interpretations (Tafsir)**: Perspectives from classical works (e.g., Ibn Kathir, Al-Qurtubi, Al-Tabari) without fabricated citations.
-8. **Spiritual Meanings & Sayings of Awliya**: Contemplations attributed to classical sages (e.g., Imam al-Ghazali, Hasan al-Basri) with transparent attribution distinctions.
-9. **Contextual Q&A**: Ask Gemini questions scoped specifically to the current passage.
+- **AI-Powered Content**: This app uses **Google Gemini AI** (with your own personal Gemini API key) to identify Mushaf pages, generate study guides, translate explanations to Urdu, answer passage questions, and fetch related Hadiths.
+- **Keep Private Info Out**: Please **do not** include sensitive personal, financial, or private information in uploaded photos, Q&A prompts, or synced notes. When you scan a page or ask a question, that specific image/prompt is sent to Google's Gemini API for processing.
+- **Educational Aid Only**: AI-generated explanations and Hadith summaries are study aids—not formal Islamic rulings (*fatwas*). Always verify Hadith references (direct **Sunnah.com** search links are provided) and consult qualified scholars for religious rulings.
 
 ---
 
-## 🎨 Visual Design & Aesthetics
+## 🌟 Key Features
 
-- **Primary Colors**: Deep forest green (`#16423C` / `#0F2E2A`), soft sage (`#6A8E7F`), and muted olive.
-- **Accents**: Subtle warm gold (`#C49A45`).
-- **Surfaces**: Warm ivory/cream background (`#FAF7F2`) with clean card containers.
-- **Accessibility for Older Readers**:
-  - Adjustable text size controls directly in the explanation viewer and settings.
-  - Large tappable controls and high contrast.
-  - Distinct Quranic Arabic rendering.
-
----
-
-## 👨‍👩‍👧 Family Profiles & Local Privacy
-
-- **Three Profiles**: "Me", "Father", and "Mother" by default (editable to personal names such as "Hamid", "Baba", "Ammi").
-- **Local Persistence**: All reading sessions, calendars, bookmarks, and private notes are stored strictly on the local device using SQLite (`sqflite` with desktop/testing `sqflite_common_ffi` support).
-- **Zero Cloud Tracking**: No external databases, no registration, no advertising, and no analytics.
-- **Data Transparency**: Only uploaded page images or selected passage references are transmitted to Google's Gemini API for processing.
+- **📸 Mushaf Page Scanning**: Photograph or upload a page from your physical Mushaf to identify the Surah and verse range using Gemini Vision.
+- **📖 Surah Overview & Manual Passage Picker**: Explore any of the **114 Surahs** in full (**Surah Overview**) or pick a specific verse range.
+- **🌐 Bilingual Study Guides (English & Urdu)**:
+  - Arabic verses, translations, and plain-language explanations
+  - Switch between **English** and **Urdu (اردو)** anytime, with built-in text-to-speech audio
+  - Historical context, related narratives, practical lessons, scholarly perspectives (*Tafsir*), and spiritual reflections
+  - **Ask Gemini** contextual Q&A scoped to the current passage
+- **📜 On-Demand Hadiths Tab**: Fetch authentic Hadiths related to the current Surah/passage on the spot (not stored in local/cloud storage) with **Sunnah.com** reference links and one-tap citation copy.
+- **🤖 Live Gemini Model Switcher & Health Check**: Automatically fetches the latest `generateContent`-capable Gemini models from Google's API (no hardcoded list) with **Active** and live availability badges (*Active & Ready*, *High Demand*, *Rate Limited*, *Unavailable*).
+- **☁️ Offline-First + Optional Cloud Sync**:
+  - Works 100% offline using local SQLite (`sqflite`) for Reading Journey, calendar tracking, bookmarks, and notes.
+  - Sign in with **Google** (Appwrite Auth + Document Security) to sync your reading sessions and bookmarks privately across your devices.
+- **🔄 In-App Updates**: Automatically checks **GitHub Releases** for newer **Android `.apk`** and **iOS SideStore `.ipa`** builds.
 
 ---
 
-## 🔑 Gemini API Configuration
+## 📥 Installation
 
-You can configure your Gemini API key in two ways:
-
-### Option 1: Local `.env` File (Recommended for Development)
-1. Copy `.env.example` to `.env`:
-   ```bash
-   cp .env.example .env
-   ```
-2. Edit `.env` and add your API key from [Google AI Studio](https://aistudio.google.com/):
-   ```env
-   GEMINI_API_KEY=AIzaSyYourActualKeyHere
-   ```
-3. The `.env` file is ignored in `.gitignore` to prevent committing secrets.
-
-### Option 2: In-App Settings Screen (Convenient for Mobile & Family Use)
-1. Launch the app.
-2. Navigate to **Settings** > **Gemini AI Configuration**.
-3. Tap **Enter Gemini API Key**, paste your key, and tap **Test Connection**.
-
-> **Note**: If no API key is provided, the app runs in **Demonstration Mode**. It remains 100% usable, with sample passage scans, full manual selection of all 114 Surahs, reading calendar, bookmarks, and local SQLite notes.
+1. Download the latest release from [**GitHub Releases**](https://github.com/s-Hames/quran_companion/releases/latest):
+   - **Android**: Download `app-release.apk` and install it.
+   - **iOS (SideStore)**: Download `QuranCompanion.ipa` and install/refresh via **SideStore**.
+2. Open **Settings** → **Gemini AI Configuration** and enter your personal API key from [Google AI Studio](https://aistudio.google.com/).
+   - *(Without an API key, the app runs in **Demo Mode** with sample guides so you can still explore the UI, calendar, and bookmarks.)*
 
 ---
 
-## 🚀 Running the Application
+## 🚀 Development & Building
 
 ### Prerequisites
-- Flutter 3.41+ (Dart 3.11+)
-- macOS / iOS / Android
+- Flutter `3.41.6` (Dart `3.11+`)
+- Android SDK / Xcode (for mobile builds)
 
-### Steps
-1. Install dependencies:
-   ```bash
-   flutter pub get
-   ```
-2. Run static analysis:
-   ```bash
-   flutter analyze
-   ```
-3. Run the automated test suite:
-   ```bash
-   flutter test
-   ```
-4. Launch on macOS desktop:
-   ```bash
-   flutter run -d macos
-   ```
-5. Or launch on a connected iOS or Android phone:
-   ```bash
-   flutter run
-   ```
+### Setup
+```bash
+# 1. Install dependencies
+flutter pub get
+
+# 2. (Optional) Create local .env for development
+cp .env.example .env
+# Add GEMINI_API_KEY=... inside .env
+
+# 3. Analyze & run tests
+dart analyze lib test
+flutter test
+
+# 4. Run app
+flutter run
+```
+
+### Building & Releasing
+- **Android APK**: `flutter build apk --release`
+- **iOS IPA (no codesign, for SideStore)**: `./tool/build_ipa.sh`
+- **Automated GitHub Release (APK + IPA)**:
+  ```bash
+  ./tool/release.sh 1.0.3
+  ```
+  This bumps `pubspec.yaml`, commits, pushes a `v1.0.3` tag, and triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish both `app-release.apk` and `QuranCompanion.ipa` to GitHub Releases.
 
 ---
 
-## 📁 Architecture & File Layout
-
-The codebase follows clean architecture principles with strict separation of concerns:
+## 📁 Project Structure
 
 ```text
 lib/
-├── main.dart                          # App entrypoint, dotenv loading, SQLite init
-├── app.dart                           # Root MaterialApp & 4-tab bottom navigation shell
+├── main.dart                          # Entrypoint, dotenv, SQLite, Settings, Appwrite startup sync
+├── app.dart                           # MaterialApp, 4-tab navigation, launch update check
 ├── core/
-│   ├── constants/
-│   │   ├── app_colors.dart            # Forest green, sage, gold, and warm ivory tokens
-│   │   └── quran_data.dart            # Full catalog of 114 Surahs with Arabic names & verse bounds
-│   ├── theme/
-│   │   └── app_theme.dart             # Material 3 theme and typography
-│   └── utils/
-│       └── date_formatter.dart        # Friendly relative and calendar date formats
+│   ├── constants/                     # Colors, 114-Surah catalog, Appwrite IDs
+│   ├── theme/                         # Light & Dark Material 3 themes
+│   └── utils/                         # Date formatting helpers
 ├── data/
-│   ├── database/
-│   │   └── app_database.dart          # SQLite schema, migrations, in-memory test injection
-│   ├── models/
-│   │   ├── profile.dart               # Family member profiles (Me, Father, Mother)
-│   │   ├── reading_session.dart       # Reading session persistence model
-│   │   ├── bookmark.dart              # Bookmark model
-│   │   ├── quran_surah.dart           # Surah metadata model
-│   │   ├── passage_identification.dart # Gemini Vision OCR parsing model
-│   │   ├── quran_explanation.dart     # Structured explanation domain model
-│   │   └── qa_message.dart            # Scoped Q&A conversation model
-│   └── repositories/
-│       ├── profile_repository.dart    # Profile CRUD operations
-│       ├── reading_repository.dart    # Reading sessions, calendar lookup, interval-merged coverage
-│       └── bookmark_repository.dart   # Bookmark management
+│   ├── database/                      # SQLite schema & migrations
+│   ├── models/                        # Profile, ReadingSession, Bookmark, QuranExplanation, RelatedHadith
+│   └── repositories/                  # Profile, Reading, and Bookmark repositories
 ├── features/
-│   ├── home/                          # Home screen with greeting, reader pills, recent session
-│   ├── journey/                       # My Journey with TableCalendar and coverage stats
-│   ├── bookmarks/                     # Bookmarks filtered by session, passage, reflection
-│   ├── settings/                      # Family profiles, font scaling, API key setup, export
-│   ├── upload/                        # Camera/Gallery photo picker and Gemini scanning
-│   ├── confirmation/                  # Detection preview and verse correction screen
-│   ├── passage_selection/             # 114 Surah manual search and verse range picker
-│   └── exploration/                   # Multi-section study guide, notes, and scoped Q&A
-├── providers/
-│   └── app_providers.dart             # Riverpod dependency injection & reactive state
-├── services/
-│   ├── gemini_service.dart            # Prompt engineering, JSON schemas, error formatting, demo mode
-│   ├── image_service.dart             # Image compression, permanent local storage
-│   └── settings_service.dart          # SharedPreferences persistence
-└── shared/
-    └── widgets/
-        ├── arabic_text_view.dart      # RTL Arabic verse display
-        └── profile_avatar.dart        # Distinct family member avatars
+│   ├── home/                          # Home screen, Upload, Manual Passage, Surah Overview
+│   ├── journey/                       # Reading calendar & coverage stats
+│   ├── bookmarks/                     # Saved bookmarks & notes
+│   ├── settings/                      # Profiles, Gemini API & model picker, Cloud Sync, App Updates
+│   ├── upload/                        # Camera/Gallery Mushaf scanning
+│   ├── confirmation/                  # Detected passage verification
+│   ├── passage_selection/             # 114-Surah & verse range selector / Surah Overview
+│   └── exploration/                   # Study Guide & on-demand Hadiths tabs, Q&A, TTS
+├── providers/                         # Riverpod state management
+├── services/                          # GeminiService, AppwriteService, UpdateService, ImageService, TtsService
+└── shared/widgets/                    # Reusable UI components & update dialog
 ```
-
----
-
-## 🧪 Testing Suite
-
-Automated tests cover all critical business logic and UI components:
-- **`quran_data_test.dart`**: Verification of all 114 Surahs, verse ranges, and boundary checks.
-- **`passage_identification_test.dart`**: Valid JSON, markdown fences, malformed payloads, and string-to-int normalization.
-- **`quran_explanation_test.dart`**: Multi-section response parsing, fallback text extraction.
-- **`sqlite_repository_test.dart`**: In-memory SQLite testing of profile management, session filtering, reading dates lookup, bookmark toggling, and interval-merged verse coverage.
-- **`gemini_service_test.dart`**: API configuration detection, mock demo fallbacks, scoped Q&A.
-- **`widget_test.dart`**: Component-level widget testing for `ArabicTextView` and `ManualPassageScreen`.
