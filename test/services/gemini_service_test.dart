@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quran_companion/data/models/related_hadith.dart';
 import 'package:quran_companion/services/gemini_service.dart';
 import 'package:quran_companion/services/settings_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -150,6 +151,42 @@ void main() {
       );
       expect(unavailable.status, equals(ModelAvailability.unavailable));
       expect(unavailable.label, equals('Unavailable'));
+    });
+
+    test('RelatedHadith.listFromRawString parses JSON and builds Sunnah.com links', () {
+      const rawJson = '''
+```json
+{
+  "hadiths": [
+    {
+      "title": "Virtue of Surah Al-Fatihah",
+      "narrator": "Narrated by Abu Sa'id al-Mu'alla (RA)",
+      "hadith_text": "I will teach you a Surah which is the greatest Surah in the Quran.",
+      "collection": "Sahih al-Bukhari",
+      "reference": "Sahih al-Bukhari 5006",
+      "relevance": "Directly highlights the status of Al-Fatihah.",
+      "reference_url": "https://sunnah.com/search?q=Sahih+al-Bukhari+5006"
+    }
+  ]
+}
+```
+''';
+      final hadiths = RelatedHadith.listFromRawString(rawJson);
+      expect(hadiths.length, equals(1));
+      expect(hadiths.first.title, equals('Virtue of Surah Al-Fatihah'));
+      expect(hadiths.first.reference, equals('Sahih al-Bukhari 5006'));
+      expect(hadiths.first.referenceUrl, startsWith('https://sunnah.com/'));
+    });
+
+    test('fetchRelatedHadiths returns demo hadiths when API key is not configured', () async {
+      final hadiths = await geminiService.fetchRelatedHadiths(
+        surahNumber: 1,
+        surahName: 'Al-Fatihah',
+        startVerse: 1,
+        endVerse: 7,
+      );
+      expect(hadiths.isNotEmpty, isTrue);
+      expect(hadiths.first.referenceUrl, startsWith('https://sunnah.com/'));
     });
   });
 }

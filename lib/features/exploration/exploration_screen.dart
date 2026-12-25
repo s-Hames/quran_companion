@@ -5,8 +5,10 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/quran_data.dart';
 import '../../data/models/quran_explanation.dart';
 import '../../data/models/reading_session.dart';
+import '../../data/models/related_hadith.dart';
 import '../../providers/app_providers.dart';
 import 'widgets/ask_gemini_bottom_sheet.dart';
+import 'widgets/hadiths_tab_view.dart';
 import 'widgets/historical_context_card.dart';
 import 'widgets/lessons_reflections_card.dart';
 import 'widgets/related_stories_card.dart';
@@ -50,6 +52,9 @@ class _ExplorationScreenState extends ConsumerState<ExplorationScreen> {
   String? _sessionId;
   bool _isUrdu = false;
   bool _isTranslatingUrdu = false;
+  List<RelatedHadith>? _hadiths;
+  bool _isLoadingHadiths = false;
+  String? _hadithError;
 
   @override
   void initState() {
@@ -448,6 +453,35 @@ class _ExplorationScreenState extends ConsumerState<ExplorationScreen> {
     );
   }
 
+  Future<void> _fetchHadiths() async {
+    setState(() {
+      _isLoadingHadiths = true;
+      _hadithError = null;
+    });
+
+    try {
+      final gemini = ref.read(geminiServiceProvider);
+      final results = await gemini.fetchRelatedHadiths(
+        surahNumber: widget.surahNumber,
+        surahName: widget.surahName,
+        startVerse: widget.startVerse,
+        endVerse: widget.endVerse,
+        explanationSummary: _explanation?.simpleExplanation,
+      );
+      if (!mounted) return;
+      setState(() {
+        _hadiths = results;
+        _isLoadingHadiths = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _hadithError = e.toString().replaceAll('Exception:', '').trim();
+        _isLoadingHadiths = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final textScale = ref.watch(textScaleProvider);
@@ -455,12 +489,22 @@ class _ExplorationScreenState extends ConsumerState<ExplorationScreen> {
     final passageTitle =
         '${widget.surahName} (${widget.surahNumber}:${widget.startVerse}${widget.endVerse > widget.startVerse ? '-${widget.endVerse}' : ''})';
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          passageTitle,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            passageTitle,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          bottom: _explanation != null
+              ? const TabBar(
+                  tabs: [
+                    Tab(icon: Icon(Icons.auto_stories_rounded, size: 18), text: 'Study Guide'),
+                    Tab(icon: Icon(Icons.format_quote_rounded, size: 18), text: 'Hadiths'),
+                  ],
+                )
+              : null,
         actions: [
           // Language Switcher (EN / اردو)
           Padding(
@@ -608,8 +652,10 @@ class _ExplorationScreenState extends ConsumerState<ExplorationScreen> {
                 ),
               ),
             )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+          : TabBarView(
+              children: [
+                SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -831,6 +877,16 @@ class _ExplorationScreenState extends ConsumerState<ExplorationScreen> {
                 ],
               ),
             ),
+                HadithsTabView(
+                  surahName: widget.surahName,
+                  hadiths: _hadiths,
+                  isLoading: _isLoadingHadiths,
+                  errorMessage: _hadithError,
+                  textScale: textScale,
+                  onFetchHadiths: _fetchHadiths,
+                ),
+              ],
+            ),
       bottomSheet: _explanation != null
           ? Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -899,6 +955,7 @@ class _ExplorationScreenState extends ConsumerState<ExplorationScreen> {
               ),
             )
           : null,
+      ),
     );
   }
 }

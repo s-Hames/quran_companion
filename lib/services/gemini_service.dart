@@ -7,6 +7,7 @@ import '../core/constants/quran_data.dart';
 import '../data/models/passage_identification.dart';
 import '../data/models/quran_explanation.dart';
 import '../data/models/quran_surah.dart';
+import '../data/models/related_hadith.dart';
 import 'settings_service.dart';
 
 enum ModelAvailability {
@@ -264,11 +265,26 @@ Return strictly a valid JSON object following this exact schema:
       final surahInfo = QuranData.getByNumber(surahNumber);
       final surahAr = surahInfo?.nameAr ?? '';
       final revType = surahInfo?.revelationType ?? '';
+      final isWholeLongSurah =
+          startVerse == 1 && surahInfo != null && endVerse == surahInfo.totalVerses && endVerse > 20;
+
+      final scopeHeader = isWholeLongSurah
+          ? 'a COMPLETE SURAH OVERVIEW of Surah $surahName (Surah #$surahNumber, $surahAr, traditionally $revType, all $endVerse verses).'
+          : 'Surah $surahName (Surah #$surahNumber, $surahAr, traditionally $revType), Verses $startVerse through $endVerse.';
+
+      final arabicInstruction = isWholeLongSurah
+          ? 'Opening and key representative Arabic verses from Surah $surahName with diacritics'
+          : 'Exact Arabic text of the verses with diacritics';
+      final translationInstruction = isWholeLongSurah
+          ? 'Cohesive thematic summary translation covering the main sections and message of the entire Surah'
+          : 'Accurate, clear English translation of these verses';
+      final translationUrduInstruction = isWholeLongSurah
+          ? 'پوری سورت کے مرکزی مضامین اور اہم پیغام کا سلیس اور مستند اردو خلاصہ ترجمہ'
+          : 'ان آیات کا سلیس، بامحاورہ اور مستند اردو ترجمہ';
 
       final prompt = '''
 You are an expert Islamic studies scholar and AI Quran companion.
-Your goal is to provide a comprehensive, spiritually enriching, and respectful study guide for:
-Surah $surahName (Surah #$surahNumber, $surahAr, traditionally $revType), Verses $startVerse through $endVerse.
+Your goal is to provide a comprehensive, spiritually enriching, and respectful study guide for $scopeHeader
 
 CRITICAL GUIDELINES:
 1. Clearly distinguish Quranic text, English translation, established history, scholarly views, and spiritual reflections.
@@ -285,9 +301,9 @@ Return strictly a valid JSON object with this exact structure:
     "start_verse": $startVerse,
     "end_verse": $endVerse
   },
-  "arabic_text": "Exact Arabic text of the verses with diacritics",
-  "translation": "Accurate, clear English translation of these verses",
-  "translation_urdu": "ان آیات کا سلیس، بامحاورہ اور مستند اردو ترجمہ",
+  "arabic_text": "$arabicInstruction",
+  "translation": "$translationInstruction",
+  "translation_urdu": "$translationUrduInstruction",
   "translation_source": "English Study Translation (adapted from standard scholarly translations)",
   "simple_explanation": "Accessible, short paragraphs explaining the central themes and meanings in warm, plain English.",
   "simple_explanation_urdu": "ان آیات کا آسان، عام فہم اور دل نشین اردو خلاصہ اور تشریح جو ہر عمر کے افراد اور خاندان کے مطالعہ کے لیے نہایت آسان ہو۔",
@@ -445,6 +461,102 @@ $englishExplanation
     }
 
     return 'اس سورت کی یہ مبارک آیات اللہ تعالیٰ کی بے پایاں رحمت، رہنمائی اور حکمت پر مبنی ہیں جو ہر مومن کو صبر، شکر اور استقامت کی ترغیب دیتی ہیں۔';
+  }
+
+  /// Fetches authentic Hadiths closely related to the Surah/passage on demand (not persisted).
+  Future<List<RelatedHadith>> fetchRelatedHadiths({
+    required int surahNumber,
+    required String surahName,
+    required int startVerse,
+    required int endVerse,
+    String? explanationSummary,
+  }) async {
+    if (!isConfigured) {
+      if (enableDemoDelay) await Future.delayed(const Duration(milliseconds: 900));
+      return _generateDemoHadiths(surahNumber, surahName);
+    }
+
+    try {
+      final model = GenerativeModel(
+        model: selectedModel,
+        apiKey: _apiKey,
+        generationConfig: GenerationConfig(
+          responseMimeType: 'application/json',
+          temperature: 0.2,
+        ),
+      );
+
+      final summaryHint = (explanationSummary != null && explanationSummary.trim().isNotEmpty)
+          ? '\nPassage themes summary: ${explanationSummary.trim()}'
+          : '';
+
+      final prompt = '''
+You are an expert Islamic scholar specializing in Hadith and Quranic studies.
+Find 3 to 5 authentic Hadiths (primarily from Sahih al-Bukhari, Sahih Muslim, Sunan al-Tirmidhi, Sunan Abi Dawud, or Riyad as-Salihin) that are most closely connected to the meaning, virtues, or central themes of:
+Surah $surahName (Surah #$surahNumber), Verses $startVerse to $endVerse.$summaryHint
+
+CRITICAL RULES:
+1. Only include well-established, authentic Hadiths. Never fabricate a Hadith, narrator, or book number.
+2. Provide accurate collection name and reference (e.g., "Sahih al-Bukhari 5009" or "Sahih Muslim 804").
+3. For "reference_url", provide a valid Sunnah.com search URL like "https://sunnah.com/search?q=Sahih+al-Bukhari+5009" so the user can verify the exact Hadith directly.
+
+Return strictly a valid JSON object:
+{
+  "hadiths": [
+    {
+      "title": "Short descriptive theme of the Hadith",
+      "narrator": "e.g., Narrated by Abu Hurairah (RA)",
+      "hadith_text": "Accurate English translation of the Hadith",
+      "collection": "e.g., Sahih al-Bukhari",
+      "reference": "e.g., Sahih al-Bukhari 5009",
+      "relevance": "1-2 sentences explaining how this Hadith connects to the Surah or passage",
+      "reference_url": "https://sunnah.com/search?q=Sahih+al-Bukhari+5009"
+    }
+  ]
+}
+''';
+
+      final response = await model.generateContent([Content.text(prompt)]);
+      final rawText = response.text;
+      if (rawText == null || rawText.trim().isEmpty) {
+        throw Exception('Gemini returned an empty response. Please try again.');
+      }
+
+      final hadiths = RelatedHadith.listFromRawString(rawText);
+      if (hadiths.isEmpty) {
+        throw Exception('No Hadiths could be parsed from the response. Please retry.');
+      }
+      return hadiths;
+    } catch (e) {
+      debugPrint('Gemini fetchRelatedHadiths error: $e');
+      throw Exception(_formatErrorMessage(e));
+    }
+  }
+
+  List<RelatedHadith> _generateDemoHadiths(int surahNumber, String surahName) {
+    return [
+      RelatedHadith(
+        title: 'Reciting the Quran with Reflection & Tranquility',
+        narrator: 'Narrated by Abu Hurairah (RA)',
+        hadithText:
+            'No people gather in one of the houses of Allah, reciting the Book of Allah and studying it among themselves, except that tranquility descends upon them, mercy covers them, the angels surround them, and Allah mentions them to those with Him.',
+        collection: 'Sahih Muslim',
+        reference: 'Sahih Muslim 2699a',
+        relevance:
+            'Demo mode: Illustrates the blessing of studying Surah $surahName ($surahNumber) together. Add your Gemini API key in Settings for live Hadith lookups.',
+        referenceUrl: 'https://sunnah.com/search?q=Sahih+Muslim+2699a',
+      ),
+      RelatedHadith(
+        title: 'The Best Among You',
+        narrator: 'Narrated by Uthman ibn Affan (RA)',
+        hadithText: 'The best among you are those who learn the Quran and teach it.',
+        collection: 'Sahih al-Bukhari',
+        reference: 'Sahih al-Bukhari 5027',
+        relevance:
+            'Highlights the virtue of learning and sharing the meanings of Surah $surahName.',
+        referenceUrl: 'https://sunnah.com/search?q=Sahih+al-Bukhari+5027',
+      ),
+    ];
   }
 
   /// Classifies a Gemini API error into a model availability status.

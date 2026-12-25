@@ -121,18 +121,40 @@ class HomeScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 10),
                     Center(
-                      child: TextButton.icon(
-                        icon: const Icon(Icons.edit_note_rounded, color: Colors.white, size: 18),
-                        label: const Text(
-                          'Or Enter Passage Manually',
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                        ),
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const ManualPassageScreen()),
-                          );
-                        },
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          TextButton.icon(
+                            icon: const Icon(Icons.edit_note_rounded, color: Colors.white, size: 18),
+                            label: const Text(
+                              'Enter Passage',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                            ),
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const ManualPassageScreen()),
+                              );
+                            },
+                          ),
+                          TextButton.icon(
+                            icon: const Icon(Icons.menu_book_rounded, color: AppColors.accentGoldLight, size: 18),
+                            label: const Text(
+                              'Surah Overview',
+                              style: TextStyle(color: AppColors.accentGoldLight, fontWeight: FontWeight.w600),
+                            ),
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const ManualPassageScreen(fullSurahMode: true),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ),
                   ],

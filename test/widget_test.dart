@@ -18,6 +18,7 @@ import 'package:quran_companion/features/home/widgets/profile_header_card.dart';
 import 'package:quran_companion/features/passage_selection/manual_passage_screen.dart';
 import 'package:quran_companion/features/settings/settings_screen.dart';
 import 'package:quran_companion/data/database/app_database.dart';
+import 'package:quran_companion/services/gemini_service.dart';
 import 'package:quran_companion/providers/app_providers.dart';
 import 'package:quran_companion/services/settings_service.dart';
 import 'package:quran_companion/shared/widgets/arabic_text_view.dart';
@@ -497,6 +498,8 @@ void main() {
         // Tap the Urdu language toggle
         final urduToggleFinder = find.text('اردو');
         expect(urduToggleFinder, findsAtLeastNWidgets(1));
+        await tester.ensureVisible(urduToggleFinder.first);
+        await tester.pumpAndSettle();
         await tester.tap(urduToggleFinder.first);
         await tester.pumpAndSettle();
 
@@ -504,6 +507,84 @@ void main() {
         expect(find.text('یہ ایک آسان اور سلیس اردو تشریح ہے۔'), findsOneWidget);
         expect(find.text('آسان تشریح (اردو)'), findsOneWidget);
         expect(find.text('اللہ کے نام سے جو نہایت مہربان، ہمیشہ رحم فرمانے والا ہے۔'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'ExplorationScreen Hadiths tab fetches related Hadiths on demand',
+      (WidgetTester tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final settings = SettingsService(prefs);
+        await settings.clearCustomApiKey();
+
+        final explanation = QuranExplanation(
+          surahName: 'Al-Fatihah',
+          surahNumber: 1,
+          startVerse: 1,
+          endVerse: 7,
+          arabicText: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+          translation: 'In the name of Allah.',
+          translationSource: 'Study Translation',
+          simpleExplanation: 'Opening chapter of the Quran.',
+          historicalContext: const HistoricalContext(
+            content: 'Makki Surah',
+            classification: 'Makki',
+            occasionsOfRevelation: 'General',
+            certainty: 'established',
+          ),
+          relatedStories: const [],
+          lessons: const ['Seek guidance'],
+          scholarlyInterpretations: const [],
+          spiritualReflections: const [],
+          cautionDisclaimer: 'Disclaimer text',
+        );
+
+        final session = ReadingSession(
+          id: 'hadith_tab_test_1',
+          profileId: 'me',
+          readAt: DateTime.now(),
+          surahNumber: 1,
+          surahName: 'Al-Fatihah',
+          startVerse: 1,
+          endVerse: 7,
+          explanationJson: jsonEncode(explanation.toJson()),
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsServiceProvider.overrideWithValue(settings),
+              geminiServiceProvider.overrideWithValue(
+                GeminiService(settings, enableDemoDelay: false),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: ExplorationScreen(
+                surahNumber: 1,
+                surahName: 'Al-Fatihah',
+                startVerse: 1,
+                endVerse: 7,
+                existingSession: session,
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        // Switch to Hadiths tab
+        await tester.tap(find.text('Hadiths'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Fetch Hadiths'), findsOneWidget);
+        await tester.tap(find.text('Fetch Hadiths'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Related Hadiths'), findsOneWidget);
+        expect(find.text('Sunnah.com'), findsAtLeastNWidgets(1));
       },
     );
 

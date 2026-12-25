@@ -9,12 +9,14 @@ class ManualPassageScreen extends StatefulWidget {
   final int? initialSurahNumber;
   final int? initialStartVerse;
   final int? initialEndVerse;
+  final bool fullSurahMode;
 
   const ManualPassageScreen({
     super.key,
     this.initialSurahNumber,
     this.initialStartVerse,
     this.initialEndVerse,
+    this.fullSurahMode = false,
   });
 
   @override
@@ -33,8 +35,11 @@ class _ManualPassageScreenState extends State<ManualPassageScreen> {
     super.initState();
     final surahNum = widget.initialSurahNumber ?? 1;
     _selectedSurah = QuranData.getByNumber(surahNum) ?? QuranData.surahs.first;
-    _startVerse = widget.initialStartVerse ?? 1;
-    _endVerse = widget.initialEndVerse ?? (_startVerse + 4 <= _selectedSurah.totalVerses ? _startVerse + 4 : _selectedSurah.totalVerses);
+    _startVerse = widget.fullSurahMode ? 1 : (widget.initialStartVerse ?? 1);
+    _endVerse = widget.fullSurahMode
+        ? _selectedSurah.totalVerses
+        : (widget.initialEndVerse ??
+            (_startVerse + 4 <= _selectedSurah.totalVerses ? _startVerse + 4 : _selectedSurah.totalVerses));
 
     // Validate bounds
     if (_startVerse > _selectedSurah.totalVerses) _startVerse = 1;
@@ -52,7 +57,9 @@ class _ManualPassageScreenState extends State<ManualPassageScreen> {
     setState(() {
       _selectedSurah = newSurah;
       _startVerse = 1;
-      _endVerse = newSurah.totalVerses >= 5 ? 5 : newSurah.totalVerses;
+      _endVerse = widget.fullSurahMode
+          ? newSurah.totalVerses
+          : (newSurah.totalVerses >= 5 ? 5 : newSurah.totalVerses);
     });
   }
 
@@ -73,7 +80,7 @@ class _ManualPassageScreenState extends State<ManualPassageScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Select Passage'),
+        title: Text(widget.fullSurahMode ? 'Surah Overview' : 'Select Passage'),
       ),
       body: SingleChildScrollView(
         child: ResponsiveContainer(
@@ -99,7 +106,7 @@ class _ManualPassageScreenState extends State<ManualPassageScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Manual Passage Entry',
+                          widget.fullSurahMode ? 'Whole Surah Study Guide' : 'Manual Passage Entry',
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: isDark ? AppColors.darkTextPrimary : AppColors.primaryDark,
@@ -107,7 +114,9 @@ class _ManualPassageScreenState extends State<ManualPassageScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Select any Surah and verse range from your physical Mushaf reading.',
+                          widget.fullSurahMode
+                              ? 'Select any Surah to explore its complete themes, history, lessons, and reflections.'
+                              : 'Select any Surah and verse range from your physical Mushaf reading.',
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                           ),
@@ -163,22 +172,23 @@ class _ManualPassageScreenState extends State<ManualPassageScreen> {
             ),
             const SizedBox(height: 28),
 
-            // Step 2: Verse Range
-            Text(
-              '2. Verse Range',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: isDark ? AppColors.darkPrimary : AppColors.primaryDark,
+            if (!widget.fullSurahMode) ...[
+              // Step 2: Verse Range
+              Text(
+                '2. Verse Range',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? AppColors.darkPrimary : AppColors.primaryDark,
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Surah ${_selectedSurah.nameEn} contains ${_selectedSurah.totalVerses} verses in total.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
-            ),
-            const SizedBox(height: 14),
+              const SizedBox(height: 6),
+              Text(
+                'Surah ${_selectedSurah.nameEn} contains ${_selectedSurah.totalVerses} verses in total.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+              ),
+              const SizedBox(height: 14),
 
-            LayoutBuilder(
+              LayoutBuilder(
               builder: (context, constraints) {
                 final isCompact = constraints.maxWidth < 360;
                 final cardPadding = isCompact ? 10.0 : 14.0;
@@ -328,6 +338,7 @@ class _ManualPassageScreenState extends State<ManualPassageScreen> {
             ),
 
             const SizedBox(height: 28),
+            ],
 
             // Step 3: Passage Summary & Continue
             Container(
@@ -341,7 +352,7 @@ class _ManualPassageScreenState extends State<ManualPassageScreen> {
               child: Column(
                 children: [
                   Text(
-                    'Selected Passage',
+                    widget.fullSurahMode ? 'Selected Surah' : 'Selected Passage',
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
                   ),
                   const SizedBox(height: 6),
@@ -351,7 +362,9 @@ class _ManualPassageScreenState extends State<ManualPassageScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Verses $_startVerse through $_endVerse (${_endVerse - _startVerse + 1} verses)',
+                    widget.fullSurahMode
+                        ? 'Complete Surah • Verses 1–${_selectedSurah.totalVerses} (${_selectedSurah.totalVerses} verses)'
+                        : 'Verses $_startVerse through $_endVerse (${_endVerse - _startVerse + 1} verses)',
                     style: TextStyle(fontSize: 16, color: isDark ? AppColors.darkSecondary : AppColors.secondary, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 18),
@@ -359,7 +372,7 @@ class _ManualPassageScreenState extends State<ManualPassageScreen> {
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       icon: const Icon(Icons.explore_rounded),
-                      label: const Text('Explore Passage Meaning'),
+                      label: Text(widget.fullSurahMode ? 'Explore Whole Surah' : 'Explore Passage Meaning'),
                       onPressed: () {
                         Navigator.push(
                           context,

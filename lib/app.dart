@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
@@ -7,6 +9,7 @@ import 'features/journey/journey_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'providers/app_providers.dart';
 import 'services/appwrite_service.dart';
+import 'shared/widgets/update_dialog.dart';
 
 class QuranCompanionApp extends ConsumerWidget {
   final ThemeData? theme;
@@ -51,7 +54,30 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final appwrite = ref.read(appwriteServiceProvider);
       appwrite.syncStateNotifier.addListener(_onSyncStateChanged);
+      _checkAppUpdatesOnLaunch();
     });
+  }
+
+  Future<void> _checkAppUpdatesOnLaunch() async {
+    if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) return;
+    final result = await ref.read(updateCheckProvider.notifier).checkForUpdates(silent: true);
+    if (!mounted || result == null || !result.hasUpdate || result.latestRelease == null) return;
+
+    final updateService = ref.read(updateServiceProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('New update ${result.latestRelease!.tagName} is available!'),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'Update',
+          onPressed: () {
+            if (mounted) {
+              showUpdateAvailableDialog(context, result, updateService);
+            }
+          },
+        ),
+      ),
+    );
   }
 
   void _onSyncStateChanged() {

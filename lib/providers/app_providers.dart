@@ -12,6 +12,7 @@ import '../services/gemini_service.dart';
 import '../services/image_service.dart';
 import '../services/settings_service.dart';
 import '../services/tts_service.dart';
+import '../services/update_service.dart';
 
 // --- Base Services & Repositories Providers ---
 
@@ -240,6 +241,40 @@ final modelHealthProvider =
     StateNotifierProvider<ModelHealthNotifier, Map<String, ModelHealthResult>>((ref) {
   final gemini = ref.watch(geminiServiceProvider);
   return ModelHealthNotifier(gemini);
+});
+
+final updateServiceProvider = Provider<UpdateService>((ref) {
+  return UpdateService();
+});
+
+class UpdateCheckNotifier extends StateNotifier<AsyncValue<UpdateCheckResult?>> {
+  final UpdateService _updateService;
+
+  UpdateCheckNotifier(this._updateService) : super(const AsyncValue.data(null));
+
+  Future<UpdateCheckResult?> checkForUpdates({bool silent = false}) async {
+    if (!silent) {
+      state = const AsyncValue.loading();
+    }
+    try {
+      final result = await _updateService.checkForUpdates();
+      if (!mounted) return result;
+      state = AsyncValue.data(result);
+      return result;
+    } catch (e, st) {
+      if (!mounted) return null;
+      if (!silent) {
+        state = AsyncValue.error(e, st);
+      }
+      return null;
+    }
+  }
+}
+
+final updateCheckProvider =
+    StateNotifierProvider<UpdateCheckNotifier, AsyncValue<UpdateCheckResult?>>((ref) {
+  final updateService = ref.watch(updateServiceProvider);
+  return UpdateCheckNotifier(updateService);
 });
 
 // --- Reading Journey & Stats Providers ---

@@ -7,6 +7,7 @@ import '../../providers/app_providers.dart';
 import '../../services/appwrite_service.dart';
 import '../../services/gemini_service.dart';
 import '../../shared/widgets/responsive_layout.dart';
+import '../../shared/widgets/update_dialog.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -1192,6 +1193,97 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 24),
+
+              // Section 7: App Updates (GitHub Releases)
+              _sectionHeader('App Updates'),
+              Consumer(
+                builder: (context, ref, _) {
+                  final updateAsync = ref.watch(updateCheckProvider);
+                  final result = updateAsync.valueOrNull;
+                  final hasUpdate = result?.hasUpdate ?? false;
+                  final isChecking = updateAsync.isLoading;
+
+                  return Card(
+                    child: ListTile(
+                      leading: Icon(
+                        hasUpdate ? Icons.system_update_rounded : Icons.verified_outlined,
+                        color: hasUpdate
+                            ? AppColors.success
+                            : (isDark ? AppColors.darkPrimary : AppColors.primary),
+                      ),
+                      title: Row(
+                        children: [
+                          const Text('Check for Updates'),
+                          if (hasUpdate) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.success.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                result?.latestRelease?.tagName ?? 'NEW',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.success,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      subtitle: Text(
+                        isChecking
+                            ? 'Checking GitHub Releases...'
+                            : hasUpdate
+                                ? 'Update available: v${result!.currentVersion} → ${result.latestRelease!.tagName}'
+                                : result != null
+                                    ? 'Up to date (v${result.currentVersion})'
+                                    : 'Tap to check GitHub Releases for APK / IPA updates',
+                        style: TextStyle(color: AppColors.textSecondaryOf(context), fontSize: 12),
+                      ),
+                      trailing: isChecking
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.chevron_right_rounded),
+                      onTap: isChecking
+                          ? null
+                          : () async {
+                              final checked = await ref
+                                  .read(updateCheckProvider.notifier)
+                                  .checkForUpdates(silent: false);
+                              if (!context.mounted) return;
+                              if (checked == null) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Could not check for updates. Check your internet connection.'),
+                                  ),
+                                );
+                              } else if (checked.hasUpdate && checked.latestRelease != null) {
+                                await showUpdateAvailableDialog(
+                                  context,
+                                  checked,
+                                  ref.read(updateServiceProvider),
+                                );
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('You are on the latest version (v${checked.currentVersion}).'),
+                                    backgroundColor: AppColors.success,
+                                  ),
+                                );
+                              }
+                            },
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 40),
             ],
